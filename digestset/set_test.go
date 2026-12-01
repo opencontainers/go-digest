@@ -420,3 +420,30 @@ func TestLookupAmbiguousAcrossAlgorithms(t *testing.T) {
 		t.Fatalf("Lookup(%q) = %v; want the sha512 digest", "sha512:12340", err)
 	}
 }
+
+func TestShortCodeTablePrefixAcrossLengths(t *testing.T) {
+	prefix64 := strings.Repeat("a", 64)
+	sha256D := digest.Digest("sha256:" + prefix64)
+	sha512A := digest.Digest("sha512:" + prefix64 + "0" + strings.Repeat("b", 63))
+	sha512B := digest.Digest("sha512:" + prefix64 + "1" + strings.Repeat("b", 63))
+
+	dset := NewSet()
+	for _, d := range []digest.Digest{sha256D, sha512A, sha512B} {
+		if err := dset.Add(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, length := range []int{12, 64} {
+		table := ShortCodeTable(dset, length)
+		if len(table) != 3 {
+			t.Fatalf("ShortCodeTable(length=%d) returned %d entries; want 3", length, len(table))
+		}
+		for d, short := range table {
+			got, err := dset.Lookup(short)
+			if err != nil || got != d {
+				t.Fatalf("ShortCodeTable(length=%d): Lookup(%q) for %s = (%q, %v); want (%q, nil)", length, short, d, got, err, d)
+			}
+		}
+	}
+}
