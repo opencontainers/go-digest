@@ -228,6 +228,11 @@ func ShortCodeTable(dst *Set, length int) map[digest.Digest]string {
 				short = dst.entries[i].digest.String()
 			} else {
 				short = dst.entries[i].val[:l]
+				if i > 0 && checkShortMatch(dst.entries[i-1].alg, dst.entries[i-1].val, "", short) {
+					// An earlier shorter-length digest whose full encoded value matches
+					// short sorts before this entry; extend short past that prefix too.
+					extended = true
+				}
 				for j := i + 1; j < len(dst.entries); j++ {
 					if checkShortMatch(dst.entries[j].alg, dst.entries[j].val, "", short) {
 						if j > resetIdx {

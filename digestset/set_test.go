@@ -420,3 +420,53 @@ func TestLookupAmbiguousAcrossAlgorithms(t *testing.T) {
 		t.Fatalf("Lookup(%q) = %v; want the sha512 digest", "sha512:12340", err)
 	}
 }
+
+func TestShortCodeTablePrefixAcrossLengths(t *testing.T) {
+	prefix64 := strings.Repeat("a", 64)
+	sha256D := digest.Digest("sha256:" + prefix64)
+	sha512A := digest.Digest("sha512:" + prefix64 + "0" + strings.Repeat("b", 63))
+	sha512B := digest.Digest("sha512:" + prefix64 + "1" + strings.Repeat("b", 63))
+	sha512Other := digest.Digest("sha512:" + strings.Repeat("c", 128))
+
+	cases := []struct {
+		name    string
+		digests []digest.Digest
+	}{
+		{
+			name:    "shorter predecessor only",
+			digests: []digest.Digest{sha256D, sha512A},
+		},
+		{
+			name:    "shorter predecessor with unrelated successor",
+			digests: []digest.Digest{sha256D, sha512A, sha512Other},
+		},
+		{
+			name:    "shorter predecessor with shared-prefix siblings",
+			digests: []digest.Digest{sha256D, sha512A, sha512B},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dset := NewSet()
+			for _, d := range tc.digests {
+				if err := dset.Add(d); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			for _, length := range []int{12, 64} {
+				table := ShortCodeTable(dset, length)
+				if len(table) != len(tc.digests) {
+					t.Fatalf("ShortCodeTable(length=%d) returned %d entries; want %d", length, len(table), len(tc.digests))
+				}
+				for d, short := range table {
+					got, err := dset.Lookup(short)
+					if err != nil || got != d {
+						t.Fatalf("ShortCodeTable(length=%d): Lookup(%q) for %s = (%q, %v); want (%q, nil)", length, short, d, got, err, d)
+					}
+				}
+			}
+		})
+	}
+}
